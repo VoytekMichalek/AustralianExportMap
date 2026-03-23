@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Australia Energy &amp; Mineral Exports</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg-primary:#FAFBFC;--bg-secondary:#FFFFFF;--bg-tertiary:#F0F2F5;
+  --text-primary:#1A1D23;--text-secondary:#5A6171;--text-muted:#8C93A3;
+  --border:#E2E5EB;--border-light:#ECEEF2;
+  --accent-blue:#1A6FD4;--accent-teal:#0D836E;--accent-gold:#C28B1E;
+  --shadow-sm:0 1px 3px rgba(0,0,0,.04),0 1px 2px rgba(0,0,0,.06);
+  --shadow-md:0 4px 12px rgba(0,0,0,.06),0 2px 4px rgba(0,0,0,.04);
+  --shadow-lg:0 12px 40px rgba(0,0,0,.08),0 4px 12px rgba(0,0,0,.04);
+  --radius:10px;--radius-sm:6px;
+  --map-bg:#EAF0F7;--up:#0D836E;--down:#D43A1A;
+  --panel-w:340px;--all-color:#4F7CAC;
+}
+html.dark{
+  --bg-primary:#0F1117;--bg-secondary:#1A1D26;--bg-tertiary:#242833;
+  --text-primary:#E8EAF0;--text-secondary:#A0A7B8;--text-muted:#6B7280;
+  --border:#2D3244;--border-light:#252938;
+  --shadow-sm:0 1px 3px rgba(0,0,0,.25);
+  --shadow-md:0 4px 12px rgba(0,0,0,.35);
+  --shadow-lg:0 12px 40px rgba(0,0,0,.45);
+  --map-bg:#141820;
+}
+body{
+  font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
+  background:var(--bg-primary);color:var(--text-primary);
+  min-height:100vh;display:flex;flex-direction:column;
+  -webkit-font-smoothing:antialiased;transition:background .3s,color .3s;
+}
+
+/* ═══ LOADING SKELETON ═════════════════════════════════ */
+.loading-overlay{
+  position:fixed;inset:0;z-index:9999;background:var(--bg-primary);
+  display:flex;align-items:center;justify-content:center;
+  transition:opacity .5s;
+}
+.loading-overlay.fade-out{opacity:0;pointer-events:none}
+.loading-spinner{
+  width:40px;height:40px;border-radius:50%;
+  border:3px solid var(--border);border-top-color:var(--accent-blue);
+  animation:spin .8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.skeleton{
+  background:linear-gradient(90deg,var(--bg-tertiary) 25%,var(--border-light) 50%,var(--bg-tertiary) 75%);
+  background-size:200% 100%;animation:shimmer 1.5s infinite;border-radius:var(--radius-sm);
+}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+/* ═══ HEADER ═══════════════════════════════════════════ */
+.header{
+  background:var(--bg-secondary);border-bottom:1px solid var(--border);
+  padding:14px 24px;display:flex;align-items:center;gap:12px;
+  position:relative;z-index:1100;flex-wrap:wrap;transition:background .3s;
+}
+.header-brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.header-brand .logo{
+  width:36px;height:36px;border-radius:var(--radius-sm);
+  background:linear-gradient(135deg,var(--accent-blue),var(--accent-teal));
+  display:flex;align-items:center;justify-content:center;
+  color:#fff;font-weight:700;font-size:15px;flex-shrink:0;
+}
+.header-brand h1{font-size:16px;font-weight:700;letter-spacing:-.3px}
+.header-brand .subtitle{font-size:11px;color:var(--text-muted);margin-top:1px}
+.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.control-group{display:flex;align-items:center;gap:6px}
+.control-group label{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.7px}
+.btn-group{display:flex;background:var(--bg-tertiary);border-radius:var(--radius-sm);padding:2px;gap:1px;transition:background .3s}
+.btn-group button{
+  padding:5px 12px;font-size:11px;font-weight:500;font-family:inherit;
+  border:none;border-radius:4px;cursor:pointer;background:transparent;
+  color:var(--text-secondary);transition:all .2s;white-space:nowrap;
+}
+.btn-group button:hover{color:var(--text-primary)}
+.btn-group button.active{background:var(--bg-secondary);color:var(--accent-blue);box-shadow:var(--shadow-sm);font-weight:600}
+select.ctrl-sel{
+  padding:6px 28px 6px 10px;font-size:11px;font-weight:500;font-family:inherit;
+  border:1px solid var(--border);border-radius:var(--radius-sm);
+  background:var(--bg-secondary);color:var(--text-primary);cursor:pointer;
+  appearance:none;transition:border-color .2s,background .3s;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%235A6171'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 8px center;
+}
+select.ctrl-sel:focus{outline:none;border-color:var(--accent-blue);box-shadow:0 0 0 3px rgba(26,111,212,.12)}
+.search-wrap{position:relative}
+.search-wrap input{
+  width:180px;padding:6px 10px 6px 30px;font-size:11px;font-family:inherit;
+  border:1px solid var(--border);border-radius:var(--radius-sm);
+  background:var(--bg-secondary);color:var(--text-primary);transition:border .2s,width .3s,background .3s;
+}
+.search-wrap input:focus{outline:none;border-color:var(--accent-blue);width:220px}
+.search-wrap svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:13px;height:13px;color:var(--text-muted)}
+.icon-btn{
+  width:32px;height:32px;border:1px solid var(--border);border-radius:var(--radius-sm);
+  background:var(--bg-secondary);cursor:pointer;display:flex;align-items:center;
+  justify-content:center;color:var(--text-secondary);transition:all .2s;flex-shrink:0;
+}
+.icon-btn:hover{border-color:var(--accent-blue);color:var(--accent-blue)}
+.icon-btn svg{width:15px;height:15px}
+.hamburger{display:none;width:32px;height:32px;border:none;background:none;cursor:pointer;padding:4px;flex-shrink:0}
+.hamburger span{display:block;width:20px;height:2px;background:var(--text-primary);margin:4px auto;border-radius:2px;transition:all .3s}
+
+/* ═══ MAIN LAYOUT ══════════════════════════════════════ */
+.main-content{flex:1;display:flex;position:relative;overflow:hidden}
+#map{flex:1;min-height:500px;z-index:1;transition:background .3s}
+.leaflet-container{background:var(--map-bg)!important;font-family:'Inter',sans-serif}
+
+/* ═══ STAT CARDS (redesigned) ══════════════════════════ */
+.stats-bar{
+  position:absolute;top:14px;right:14px;display:flex;gap:8px;
+  z-index:800;flex-wrap:wrap;pointer-events:none;
+}
+.stat-card{
+  background:var(--bg-secondary);border:1px solid var(--border-light);
+  border-radius:var(--radius);padding:14px 16px 10px;box-shadow:var(--shadow-md);
+  min-width:155px;transition:background .3s,transform .2s,box-shadow .2s;
+  pointer-events:auto;cursor:default;position:relative;overflow:hidden;
+}
+.stat-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg)}
+.stat-card .sc-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.stat-card .sc-icon{
+  width:28px;height:28px;border-radius:var(--radius-sm);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.stat-card .sc-icon svg{width:14px;height:14px}
+.stat-card .sc-label{font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px}
+.stat-card .sc-value{font-size:22px;font-weight:700;letter-spacing:-.5px;line-height:1.1}
+.stat-card .sc-desc{font-size:10px;color:var(--text-muted);margin-top:2px}
+.stat-card .sc-spark{margin-top:6px;display:block}
+.stat-card .sc-spark polyline{transition:d .3s}
+.stat-card .sc-yoy{
+  display:inline-flex;align-items:center;gap:2px;
+  font-size:10px;font-weight:600;padding:2px 6px;border-radius:10px;margin-left:6px;
+}
+.stat-card .sc-yoy.up{color:var(--up);background:rgba(13,131,110,.1)}
+.stat-card .sc-yoy.down{color:var(--down);background:rgba(212,58,26,.1)}
+
+/* ═══ COMMODITY CHIPS (on map) ═════════════════════════ */
+.chip-bar{
+  position:absolute;top:14px;left:50%;transform:translateX(-50%);
+  display:flex;gap:5px;z-index:800;flex-wrap:wrap;justify-content:center;
+}
+.chip{
+  display:flex;align-items:center;gap:5px;padding:5px 12px;
+  border-radius:20px;border:1px solid var(--border);
+  background:var(--bg-secondary);cursor:pointer;font-size:11px;
+  font-weight:500;font-family:inherit;color:var(--text-secondary);
+  transition:all .2s;box-shadow:var(--shadow-sm);white-space:nowrap;
+}
+.chip:hover{border-color:var(--accent-blue);color:var(--text-primary)}
+.chip.active{color:#fff;border-color:transparent;font-weight:600}
+.chip .chip-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;transition:background .2s}
+
+
+
+
+
+/* ═══ DETAIL PANEL ═════════════════════════════════════ */
+.detail-panel{
+  position:absolute;top:0;right:0;width:var(--panel-w);height:100%;
+  background:var(--bg-secondary);border-left:1px solid var(--border);
+  box-shadow:var(--shadow-lg);z-index:900;transform:translateX(100%);
+  transition:transform .35s cubic-bezier(.4,0,.2,1),background .3s;
+  display:flex;flex-direction:column;overflow-y:auto;
+}
+.detail-panel.open{transform:translateX(0)}
+.detail-close{
+  position:absolute;top:12px;right:12px;width:28px;height:28px;border:none;
+  background:var(--bg-tertiary);border-radius:50%;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;color:var(--text-secondary);
+  transition:background .2s;z-index:10;font-size:16px;
+}
+.detail-close:hover{background:var(--border)}
+.detail-head{padding:20px 20px 0;flex-shrink:0}
+.detail-head h2{font-size:20px;font-weight:700;margin-bottom:2px}
+.detail-head .detail-flag{margin-right:6px;vertical-align:middle}
+.detail-head .detail-sub{font-size:12px;color:var(--text-muted)}
+.detail-section{padding:16px 20px}
+.detail-section h4{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--text-muted);margin-bottom:10px}
+.detail-bar-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.detail-bar-label{font-size:11px;font-weight:500;width:70px;color:var(--text-secondary);flex-shrink:0}
+.detail-bar-track{flex:1;height:8px;background:var(--bg-tertiary);border-radius:4px;overflow:hidden}
+.detail-bar-fill{height:100%;border-radius:4px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+.detail-bar-val{font-size:11px;font-weight:600;width:60px;text-align:right;flex-shrink:0}
+.detail-trend svg{width:100%;height:110px;display:block}
+.detail-trend-line{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.detail-trend-area{opacity:.12}
+.detail-trend-dot{stroke:#fff;stroke-width:1.5}
+
+/* ═══ TOOLTIP ══════════════════════════════════════════ */
+.custom-tooltip{
+  background:var(--bg-secondary)!important;border:1px solid var(--border)!important;
+  border-radius:var(--radius-sm)!important;box-shadow:var(--shadow-lg)!important;
+  padding:12px 16px!important;font-family:'Inter',sans-serif!important;max-width:300px;
+}
+.tt-head{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.tt-flag{font-size:16px;display:inline-flex;align-items:center}
+.tt-country{font-size:13px;font-weight:700}
+.tt-bar-row{display:flex;align-items:center;gap:6px;margin-bottom:5px}
+.tt-bar-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.tt-bar-label{font-size:10px;color:var(--text-secondary);width:58px;flex-shrink:0}
+.tt-bar-track{flex:1;height:5px;background:var(--bg-tertiary);border-radius:3px;overflow:hidden;min-width:40px}
+.tt-bar-fill{height:100%;border-radius:3px}
+.tt-bar-val{font-size:10px;font-weight:600;width:52px;text-align:right;flex-shrink:0}
+.tt-yoy{font-size:9px;font-weight:600;margin-left:2px;padding:1px 4px;border-radius:8px;white-space:nowrap}
+.tt-yoy.up{color:var(--up);background:rgba(13,131,110,.1)}
+.tt-yoy.down{color:var(--down);background:rgba(212,58,26,.1)}
+.tt-spark{margin-top:6px;display:block}
+.leaflet-tooltip-top:before,.leaflet-tooltip-bottom:before,
+.leaflet-tooltip-left:before,.leaflet-tooltip-right:before{display:none!important}
+
+/* ═══ FLOW ANIMATION ═══════════════════════════════════ */
+.flow-animated{stroke-dasharray:8 14;animation:dash-flow 1.8s linear infinite}
+@keyframes dash-flow{to{stroke-dashoffset:-22}}
+
+/* ═══ AUSTRALIA PULSE ══════════════════════════════════ */
+.au-pulse{width:40px;height:40px;border-radius:50%;position:absolute;pointer-events:none;top:0;left:0}
+.au-pulse-ring{
+  position:absolute;inset:0;border-radius:50%;
+  border:2px solid var(--accent-blue);opacity:0;
+  animation:au-ring 2.5s ease-out infinite;
+}
+.au-pulse-ring:nth-child(2){animation-delay:.8s}
+.au-pulse-ring:nth-child(3){animation-delay:1.6s}
+@keyframes au-ring{0%{transform:scale(.5);opacity:.6}100%{transform:scale(2.8);opacity:0}}
+
+/* ═══ MOBILE DRAWER ════════════════════════════════════ */
+.drawer-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.3);z-index:1200;opacity:0;transition:opacity .3s}
+.drawer-overlay.show{display:block;opacity:1}
+.mobile-drawer{
+  position:fixed;top:0;right:0;width:280px;height:100%;background:var(--bg-secondary);
+  z-index:1300;transform:translateX(100%);transition:transform .35s cubic-bezier(.4,0,.2,1);
+  padding:20px;overflow-y:auto;box-shadow:var(--shadow-lg);
+}
+.mobile-drawer.open{transform:translateX(0)}
+.mobile-drawer h3{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--text-muted);margin:16px 0 8px}
+.mobile-drawer .btn-group{flex-wrap:wrap}
+.mobile-drawer select.ctrl-sel{width:100%}
+.drawer-close{
+  width:28px;height:28px;border:none;background:var(--bg-tertiary);
+  border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  color:var(--text-secondary);margin-left:auto;font-size:16px;
+}
+.kbd-hint{
+  position:absolute;bottom:20px;left:50%;transform:translateX(-50%);
+  background:var(--bg-secondary);border:1px solid var(--border-light);
+  border-radius:var(--radius);padding:8px 16px;z-index:800;
+  box-shadow:var(--shadow-sm);font-size:10px;color:var(--text-muted);
+  display:flex;gap:14px;transition:opacity .3s,background .3s;
+  pointer-events:none;opacity:.7;
+}
+.kbd-hint kbd{
+  display:inline-block;padding:1px 5px;border:1px solid var(--border);
+  border-radius:3px;font-family:inherit;font-size:10px;font-weight:600;
+  color:var(--text-secondary);background:var(--bg-tertiary);
+}
+
+/* ═══ RESPONSIVE ═══════════════════════════════════════ */
+@media(max-width:900px){
+  .controls{display:none}
+  .hamburger{display:flex;flex-direction:column;justify-content:center}
+  .stats-bar{top:8px;right:8px;gap:5px}
+  .stat-card{min-width:120px;padding:10px 12px 8px}
+  .stat-card .sc-value{font-size:17px}
+  .detail-panel{width:280px}
+  .chip-bar{top:auto;bottom:62px}
+  .kbd-hint{display:none}
+}
+@media(max-width:600px){
+  .header{padding:10px 14px}
+  .stats-bar{flex-direction:column;max-width:130px}
+  .chip-bar{gap:3px}
+  .chip{padding:4px 8px;font-size:10px}
+}
+</style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-spinner"></div>
+</div>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-brand">
+    <div class="logo">AU</div>
+    <div><h1>Australia Export Atlas</h1><div class="subtitle">Energy &amp; Mineral Trade Flows</div></div>
+  </div>
+  <div class="controls" id="desktopControls">
+    <div class="control-group">
+      <label>Year</label>
+      <div class="btn-group" id="yearGroup"></div>
+    </div>
+    <div class="control-group">
+      <label>YoY</label>
+      <div class="btn-group" id="yoyGroup">
+        <button class="active" data-v="off">Off</button>
+        <button data-v="on">Compare</button>
+      </div>
+    </div>
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+      <input type="text" id="searchInput" placeholder="Search country..." autocomplete="off"/>
+    </div>
+  </div>
+  <button class="icon-btn" id="darkToggle" title="Toggle dark mode (D)">
+    <svg id="sunIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+    <svg id="moonIcon" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>
+  </button>
+  <button class="icon-btn" id="downloadBtn" title="Export as PNG">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+  </button>
+  <button class="hamburger" id="hamburgerBtn" title="Menu"><span></span><span></span><span></span></button>
+</div>
+
+<!-- MOBILE DRAWER -->
+<div class="drawer-overlay" id="drawerOverlay"></div>
+<div class="mobile-drawer" id="mobileDrawer">
+  <button class="drawer-close" id="drawerClose">&times;</button>
+  <h3>Year</h3><div class="btn-group" id="yearGroupM"></div>
+  <h3>Year-over-Year</h3>
+  <div class="btn-group" id="yoyGroupM"><button class="active" data-v="off">Off</button><button data-v="on">Compare</button></div>
+  <h3>Search</h3>
+  <input type="text" id="searchInputM" placeholder="Search country..." style="width:100%;padding:8px 10px;font-size:12px;font-family:inherit;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-secondary);color:var(--text-primary)"/>
+</div>
+
+<!-- MAP & OVERLAYS -->
+<div class="main-content">
+  <div id="map"></div>
+
+  <!-- Commodity filter chips -->
+  <div class="chip-bar" id="chipBar"></div>
+
+  <!-- Stat cards -->
+  <div class="stats-bar" id="statsBar"></div>
+
+
+
+  <!-- Detail panel -->
+  <div class="detail-panel" id="detailPanel">
+    <button class="detail-close" id="detailClose">&times;</button>
+    <div class="detail-head" id="detailHead"></div>
+    <div class="detail-section" id="detailBars"></div>
+    <div class="detail-section detail-trend" id="detailTrend"></div>
+  </div>
+
+  <div class="kbd-hint">
+    <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> Year</span>
+    <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> Export</span>
+    <span><kbd>D</kbd> Dark</span>
+    <span><kbd>C</kbd> Compare</span>
+    <span><kbd>Esc</kbd> Reset</span>
+  </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   CONSTANTS & DATA
+   ═══════════════════════════════════════════════════════════ */
+const AUSTRALIA=[-25.5,134.5];
+const YEARS=[2022,2023,2024,2025];
+const ALL_COLOR='#4F7CAC'; // uniform colour when "All" is selected
+
+const COMMODITIES={
+  lng:     {label:'LNG',     color:'#1A6FD4',unit:'Mt'},
+  oil:     {label:'Oil',     color:'#4A90D9',unit:'Mt'},
+  coal:    {label:'Coal',    color:'#374151',unit:'Mt'},
+  iron_ore:{label:'Iron Ore',color:'#C28B1E',unit:'Mt'},
+  lithium: {label:'Lithium', color:'#0D836E',unit:'kt'},
+  gold:    {label:'Gold',    color:'#D4A537',unit:'t'}
+};
+
+/* Country flags — ISO 2-letter codes for image-based flags (works on Windows) */
+const FLAG_CODES={
+  'Japan':'jp','China':'cn','South Korea':'kr','India':'in','Taiwan':'tw','USA':'us',
+  'UK':'gb','Germany':'de','Thailand':'th','Vietnam':'vn','Malaysia':'my','Singapore':'sg',
+  'Indonesia':'id','Philippines':'ph','Brazil':'br','UAE':'ae','Netherlands':'nl','France':'fr',
+  'Italy':'it','Spain':'es','Bangladesh':'bd','Pakistan':'pk','Turkey':'tr','Egypt':'eg',
+  'New Zealand':'nz','Chile':'cl','Canada':'ca','Belgium':'be','Switzerland':'ch','Hong Kong':'hk',
+  'Mexico':'mx','Saudi Arabia':'sa','Poland':'pl','Portugal':'pt','Greece':'gr','South Africa':'za',
+  'Argentina':'ar','Colombia':'co','Sweden':'se','Finland':'fi','Czech Republic':'cz','Hungary':'hu',
+  'Cambodia':'kh','Myanmar':'mm','Sri Lanka':'lk','Kuwait':'kw','Qatar':'qa','Oman':'om',
+  'Morocco':'ma','Israel':'il','Jordan':'jo'
+};
+
+const DEST={
+  'Japan':[36.2,138.3],'China':[35.9,104.2],'South Korea':[35.9,127.8],
+  'India':[20.6,78.9],'Taiwan':[23.7,121.0],'USA':[38.0,-97.0],
+  'UK':[55.4,-3.4],'Germany':[51.2,10.4],'Thailand':[15.9,100.5],
+  'Vietnam':[14.1,108.3],'Malaysia':[4.2,101.9],'Singapore':[1.35,103.8],
+  'Indonesia':[-0.8,113.9],'Philippines':[12.9,121.8],'Brazil':[-14.2,-51.9],
+  'UAE':[23.4,53.8],'Netherlands':[52.1,5.3],'France':[46.6,2.2],
+  'Italy':[41.9,12.5],'Spain':[40.5,-3.7],'Bangladesh':[23.7,90.4],
+  'Pakistan':[30.4,69.3],'Turkey':[39.9,32.9],'Egypt':[26.8,30.8],
+  'New Zealand':[-40.9,174.9],'Chile':[-35.7,-71.5],'Canada':[56.1,-106.3],
+  'Belgium':[50.5,4.5],'Switzerland':[46.8,8.2],'Hong Kong':[22.3,114.2],
+  'Mexico':[23.6,-102.5],'Saudi Arabia':[23.9,45.1],'Poland':[51.9,19.1],
+  'Portugal':[39.4,-8.2],'Greece':[39.1,21.8],'South Africa':[-30.6,22.9],
+  'Argentina':[-38.4,-63.6],'Colombia':[4.6,-74.1],'Sweden':[60.1,18.6],
+  'Finland':[61.9,25.7],'Czech Republic':[49.8,15.5],'Hungary':[47.2,19.5],
+  'Cambodia':[12.6,105.0],'Myanmar':[19.8,96.2],'Sri Lanka':[7.9,80.8],
+  'Kuwait':[29.3,47.5],'Qatar':[25.3,51.2],'Oman':[21.5,55.9],
+  'Morocco':[31.8,-7.1],'Israel':[31.0,34.9],'Jordan':[30.6,36.2]
+};
+
+const BASE={
+  lng:{'Japan':36.2,'China':30.8,'South Korea':11.5,'Taiwan':5.3,'Malaysia':3.9,'Singapore':2.1,'Thailand':2.8,'India':1.7,'Indonesia':1.2,'Vietnam':0.9,'Bangladesh':0.7,'Pakistan':0.5,'Philippines':0.4,'UAE':0.3,'Kuwait':0.25,'Spain':0.2,'France':0.18,'Italy':0.15,'UK':0.12,'Chile':0.1,'Argentina':0.08,'Brazil':0.07,'Mexico':0.06,'Egypt':0.05,'Jordan':0.04,'Turkey':0.03,'Portugal':0.025,'Greece':0.02,'Netherlands':0.015,'Belgium':0.01},
+  oil:{'South Korea':5.1,'Singapore':3.8,'China':3.2,'Thailand':2.4,'India':1.9,'Japan':1.6,'Indonesia':1.3,'Malaysia':1.1,'Taiwan':0.9,'New Zealand':0.7,'Philippines':0.6,'Vietnam':0.5,'USA':0.4,'UAE':0.35,'Netherlands':0.3,'UK':0.25,'Germany':0.2,'Italy':0.18,'France':0.15,'Brazil':0.12,'Chile':0.1,'Hong Kong':0.09,'Bangladesh':0.08,'Pakistan':0.07,'Sri Lanka':0.06,'Cambodia':0.05,'Myanmar':0.04,'Turkey':0.03,'Egypt':0.025,'South Africa':0.02},
+  coal:{'Japan':72.5,'India':62.8,'China':55.0,'South Korea':42.3,'Taiwan':28.6,'Vietnam':14.2,'Thailand':9.8,'Malaysia':7.1,'Philippines':5.5,'Indonesia':4.8,'Netherlands':4.2,'Germany':3.8,'Brazil':3.5,'Chile':3.2,'Pakistan':2.9,'Bangladesh':2.5,'Turkey':2.2,'Egypt':1.8,'Morocco':1.5,'France':1.3,'UK':1.1,'Spain':0.9,'Italy':0.8,'Mexico':0.7,'Israel':0.6,'Hong Kong':0.5,'Cambodia':0.4,'Myanmar':0.35,'Sri Lanka':0.3,'Colombia':0.25},
+  iron_ore:{'China':712,'Japan':52,'South Korea':45,'Taiwan':12.5,'India':3.2,'Indonesia':2.8,'Vietnam':2.4,'Malaysia':2.0,'Netherlands':1.8,'Germany':1.5,'UK':1.3,'Philippines':1.1,'Thailand':0.9,'Egypt':0.8,'Turkey':0.7,'Brazil':0.6,'USA':0.5,'Italy':0.45,'France':0.4,'Bangladesh':0.35,'Pakistan':0.3,'UAE':0.25,'Saudi Arabia':0.22,'Oman':0.2,'Mexico':0.18,'Chile':0.15,'Argentina':0.12,'New Zealand':0.1,'Singapore':0.08,'Spain':0.06},
+  lithium:{'China':185,'South Korea':42,'Japan':28,'USA':18,'Germany':8,'Belgium':5.5,'UK':4.8,'India':4.2,'France':3.6,'Netherlands':3.0,'Canada':2.5,'Finland':2.2,'Poland':1.8,'Spain':1.5,'Italy':1.3,'Czech Republic':1.1,'Hungary':0.9,'Sweden':0.8,'Thailand':0.7,'Taiwan':0.6,'Indonesia':0.5,'Vietnam':0.4,'Malaysia':0.35,'Singapore':0.3,'Brazil':0.25,'Chile':0.2,'Argentina':0.18,'Mexico':0.15,'Philippines':0.12,'New Zealand':0.1},
+  gold:{'UK':215,'China':55,'India':30,'Singapore':22,'UAE':18,'Thailand':8,'Hong Kong':6.5,'USA':5.8,'Germany':5.0,'Switzerland':4.5,'Japan':4.0,'South Korea':3.5,'Malaysia':3.0,'Indonesia':2.5,'Philippines':2.2,'Vietnam':2.0,'Turkey':1.8,'Saudi Arabia':1.5,'Kuwait':1.2,'France':1.0,'Italy':0.9,'Netherlands':0.8,'Belgium':0.7,'Canada':0.6,'Brazil':0.5,'Taiwan':0.45,'New Zealand':0.4,'Egypt':0.35,'South Africa':0.3,'Qatar':0.25}
+};
+const GROWTH={
+  lng:{_d:0.03,'Japan':-0.04,'China':0.06,'South Korea':0.04,'India':0.18,'Vietnam':0.12,'Bangladesh':0.10,'Indonesia':0.08},
+  oil:{_d:0.02,'South Korea':-0.02,'Singapore':0.05,'China':0.06,'India':0.10,'Vietnam':0.08},
+  coal:{_d:-0.02,'India':0.08,'Vietnam':0.12,'China':-0.01,'Japan':-0.05,'Bangladesh':0.10,'Philippines':0.06},
+  iron_ore:{_d:0.02,'China':0.02,'Japan':-0.04,'South Korea':0.03,'India':-0.07,'Vietnam':0.08},
+  lithium:{_d:0.10,'China':0.10,'South Korea':0.15,'USA':0.18,'Germany':0.14,'India':0.20,'France':0.12},
+  gold:{_d:0.04,'UK':-0.01,'China':0.08,'India':0.10,'Singapore':0.09,'UAE':0.07}
+};
+
+const EXPORT_DATA=[];
+for(const[type,countries]of Object.entries(BASE)){
+  const gm=GROWTH[type];
+  for(const[country,base]of Object.entries(countries)){
+    const g=gm[country]!==undefined?gm[country]:gm._d;
+    for(const y of YEARS)EXPORT_DATA.push({year:y,type,country,volume:+(base*Math.pow(1+g,y-2022)).toFixed(2)});
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   STATE
+   ═══════════════════════════════════════════════════════════ */
+let selectedYear=2025;
+let selectedType='all';
+let showYoY=false;
+let searchTerm='';
+let highlightCountry=null;
+let isDark=false;
+
+
+/* ═══════════════════════════════════════════════════════════
+   MAP SETUP
+   ═══════════════════════════════════════════════════════════ */
+const map=L.map('map',{center:[10,100],zoom:3,minZoom:2,maxZoom:8,zoomControl:false,worldCopyJump:true,attributionControl:false});
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.control.attribution({position:'bottomright',prefix:false}).addAttribution('&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> | CartoDB').addTo(map);
+let tileLayer=L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19}).addTo(map);
+
+const auIcon=L.divIcon({
+  className:'',
+  html:`<div style="position:relative;width:40px;height:40px">
+    <div class="au-pulse"><div class="au-pulse-ring"></div><div class="au-pulse-ring"></div><div class="au-pulse-ring"></div></div>
+    <div style="position:absolute;top:11px;left:11px;width:18px;height:18px;border-radius:50%;
+      background:linear-gradient(135deg,#1A6FD4,#0D836E);border:3px solid #fff;
+      box-shadow:0 2px 8px rgba(0,0,0,.18);z-index:2"></div>
+  </div>`,
+  iconSize:[40,40],iconAnchor:[20,20]
+});
+L.marker(AUSTRALIA,{icon:auIcon,interactive:false}).addTo(map);
+const flowGroup=L.layerGroup().addTo(map);
+const markerGroup=L.layerGroup().addTo(map);
+
+/* ═══════════════════════════════════════════════════════════
+   HELPERS
+   ═══════════════════════════════════════════════════════════ */
+function fmt(n){
+  if(n>=1000)return(n/1000).toFixed(1).replace(/\.0$/,'')+'k';
+  if(n>=100)return Math.round(n).toLocaleString();
+  return n%1===0?n.toString():n.toFixed(1);
+}
+function lerpColor(a,b,t){
+  const ah=parseInt(a.slice(1),16),bh=parseInt(b.slice(1),16);
+  const ar=(ah>>16)&255,ag=(ah>>8)&255,ab_=ah&255;
+  const br=(bh>>16)&255,bg_=(bh>>8)&255,bb=bh&255;
+  const rr=Math.round(ar+(br-ar)*t),rg=Math.round(ag+(bg_-ag)*t),rb=Math.round(ab_+(bb-ab_)*t);
+  return '#'+((1<<24)+(rr<<16)+(rg<<8)+rb).toString(16).slice(1);
+}
+function flag(c){
+  const code=FLAG_CODES[c];
+  if(!code)return '<span style="display:inline-block;width:16px;height:12px;background:var(--bg-tertiary);border-radius:2px"></span>';
+  return `<img src="https://flagcdn.com/20x15/${code}.png" width="20" height="15" alt="${c}" style="vertical-align:middle;border-radius:2px">`;
+}
+function makeSpark(data,w,h,color,strokeW){
+  const max=Math.max(...data,1);
+  const pts=data.map((v,i)=>`${i/(data.length-1)*w},${h-v/max*(h-2)+1}`).join(' ');
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${strokeW||1.5}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CONTROLS
+   ═══════════════════════════════════════════════════════════ */
+function buildControls(){
+  [document.getElementById('yearGroup'),document.getElementById('yearGroupM')].forEach(grp=>{
+    YEARS.forEach(y=>{
+      const b=document.createElement('button');b.textContent=y;b.dataset.year=y;
+      if(y===selectedYear)b.classList.add('active');
+      b.addEventListener('click',()=>{
+        selectedYear=+b.dataset.year;
+        document.querySelectorAll('#yearGroup button,#yearGroupM button').forEach(x=>x.classList.toggle('active',+x.dataset.year===selectedYear));
+        render();
+      });
+      grp.appendChild(b);
+    });
+  });
+
+  document.querySelectorAll('#yoyGroup button,#yoyGroupM button').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      showYoY=btn.dataset.v==='on';
+      document.querySelectorAll('#yoyGroup button,#yoyGroupM button').forEach(b=>b.classList.toggle('active',b.dataset.v===(showYoY?'on':'off')));
+      render();
+    });
+  });
+
+  ['searchInput','searchInputM'].forEach(id=>{
+    document.getElementById(id).addEventListener('input',e=>{
+      searchTerm=e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#searchInput,#searchInputM').forEach(inp=>{if(inp.id!==id)inp.value=e.target.value});
+      render();
+    });
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════
+   COMMODITY CHIPS (replace dropdown)
+   ═══════════════════════════════════════════════════════════ */
+function buildChips(){
+  const bar=document.getElementById('chipBar');
+  // "All" chip
+  const allChip=document.createElement('button');
+  allChip.className='chip active';
+  allChip.dataset.type='all';
+  allChip.innerHTML=`<span class="chip-dot" style="background:${ALL_COLOR}"></span>All`;
+  bar.appendChild(allChip);
+
+  Object.entries(COMMODITIES).forEach(([k,v])=>{
+    const chip=document.createElement('button');
+    chip.className='chip';
+    chip.dataset.type=k;
+    chip.innerHTML=`<span class="chip-dot" style="background:${v.color}"></span>${v.label}`;
+    bar.appendChild(chip);
+  });
+
+  bar.addEventListener('click',e=>{
+    const chip=e.target.closest('.chip');if(!chip)return;
+    selectedType=chip.dataset.type;
+    bar.querySelectorAll('.chip').forEach(c=>{
+      const isActive=c.dataset.type===selectedType;
+      c.classList.toggle('active',isActive);
+      if(isActive&&c.dataset.type!=='all'){
+        const col=COMMODITIES[c.dataset.type].color;
+        c.style.background=col;c.style.borderColor=col;c.style.color='#fff';
+      }else if(isActive&&c.dataset.type==='all'){
+        c.style.background=ALL_COLOR;c.style.borderColor=ALL_COLOR;c.style.color='#fff';
+      }else{
+        c.style.background='';c.style.borderColor='';c.style.color='';
+      }
+    });
+    render();
+  });
+
+  // Set initial "All" chip style
+  allChip.style.background=ALL_COLOR;allChip.style.borderColor=ALL_COLOR;allChip.style.color='#fff';
+}
+
+/* ═══════════════════════════════════════════════════════════
+   RENDER
+   ═══════════════════════════════════════════════════════════ */
+function render(){
+  flowGroup.clearLayers();
+  markerGroup.clearLayers();
+
+  let data=EXPORT_DATA.filter(d=>d.year===selectedYear);
+  if(selectedType!=='all')data=data.filter(d=>d.type===selectedType);
+  if(searchTerm)data=data.filter(d=>d.country.toLowerCase().includes(searchTerm));
+
+  const prevData={};
+  if(showYoY&&selectedYear>YEARS[0]){
+    let pd=EXPORT_DATA.filter(d=>d.year===selectedYear-1);
+    if(selectedType!=='all')pd=pd.filter(d=>d.type===selectedType);
+    if(searchTerm)pd=pd.filter(d=>d.country.toLowerCase().includes(searchTerm));
+    pd.forEach(d=>{prevData[d.country]=(prevData[d.country]||0)+d.volume});
+  }
+
+  const countryMap={};
+  data.forEach(d=>{
+    if(!countryMap[d.country])countryMap[d.country]={total:0,types:{}};
+    countryMap[d.country].total+=d.volume;
+    countryMap[d.country].types[d.type]=(countryMap[d.country].types[d.type]||0)+d.volume;
+  });
+  const maxVol=Math.max(...Object.values(countryMap).map(c=>c.total),1);
+
+  const useUniformColor=selectedType==='all';
+
+  Object.entries(countryMap).forEach(([country,info])=>{
+    const dest=DEST[country];if(!dest)return;
+    const destLL=[dest[0],dest[1]];
+    const isHL=highlightCountry===country;
+
+    // Flow lines
+    if(useUniformColor){
+      const weight=Math.max(1,Math.sqrt(info.total/maxVol)*5.5);
+      drawGradientFlow(AUSTRALIA,destLL,ALL_COLOR,weight,info.total/maxVol,isHL);
+    }else{
+      Object.entries(info.types).forEach(([type,vol])=>{
+        const weight=Math.max(1,Math.sqrt(vol/maxVol)*5.5);
+        drawGradientFlow(AUSTRALIA,destLL,COMMODITIES[type].color,weight,vol/maxVol,isHL);
+      });
+    }
+
+    // Circle — uniform color when "All"
+    const targetR=6+Math.sqrt(info.total/maxVol)*30;
+    const circleColor=useUniformColor?ALL_COLOR:COMMODITIES[Object.entries(info.types).sort((a,b)=>b[1]-a[1])[0][0]].color;
+    const fillOp=isHL?0.45:0.22;
+
+    const circle=L.circleMarker(destLL,{radius:0,fillColor:circleColor,fillOpacity:0,color:circleColor,weight:isHL?2.5:1.5,opacity:0});
+    circle.addTo(markerGroup);
+    animateCircle(circle,targetR,fillOp);
+
+    // Tooltip
+    const maxTV=Math.max(...Object.values(info.types));
+    // Sparkline for tooltip
+    const sparkYears=YEARS.map(y=>{
+      let v=0;
+      EXPORT_DATA.forEach(d=>{if(d.country===country&&d.year===y&&(selectedType==='all'||d.type===selectedType))v+=d.volume});
+      return v;
+    });
+    const sparkColor=useUniformColor?ALL_COLOR:circleColor;
+
+    let tip=`<div class="tt-head"><span class="tt-flag">${flag(country)}</span><span class="tt-country">${country}</span></div>`;
+    Object.entries(info.types).sort((a,b)=>b[1]-a[1]).forEach(([t,v])=>{
+      const c=COMMODITIES[t];
+      const pct=(v/maxTV*100).toFixed(0);
+      tip+=`<div class="tt-bar-row">
+        <span class="tt-bar-dot" style="background:${c.color}"></span>
+        <span class="tt-bar-label">${c.label}</span>
+        <span class="tt-bar-track"><span class="tt-bar-fill" style="width:${pct}%;background:${c.color}"></span></span>
+        <span class="tt-bar-val">${fmt(v)} ${c.unit}</span>`;
+      if(showYoY&&selectedYear>YEARS[0]){
+        const prev=EXPORT_DATA.find(x=>x.year===selectedYear-1&&x.type===t&&x.country===country);
+        if(prev&&prev.volume>0){
+          const chg=((v-prev.volume)/prev.volume*100).toFixed(1);
+          tip+=`<span class="tt-yoy ${+chg>=0?'up':'down'}">${+chg>=0?'&#9650;':'&#9660;'}${Math.abs(+chg)}%</span>`;
+        }
+      }
+      tip+=`</div>`;
+    });
+    if(showYoY&&prevData[country]>0){
+      const chg=((info.total-prevData[country])/prevData[country]*100).toFixed(1);
+      tip+=`<div style="margin-top:5px;padding-top:4px;border-top:1px solid var(--border-light);font-size:10px;display:flex;justify-content:space-between;align-items:center">
+        <span style="color:var(--text-muted)">Total YoY</span>
+        <span class="tt-yoy ${+chg>=0?'up':'down'}">${+chg>=0?'&#9650;':'&#9660;'}${Math.abs(+chg)}%</span></div>`;
+    }
+    // Mini sparkline in tooltip
+    tip+=`<div class="tt-spark">${makeSpark(sparkYears,120,24,sparkColor,1.5)}</div>`;
+    tip+=`<div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text-muted);margin-top:1px"><span>${YEARS[0]}</span><span>${YEARS[YEARS.length-1]}</span></div>`;
+
+    circle.bindTooltip(tip,{className:'custom-tooltip',sticky:true});
+    circle.on('click',()=>openDetail(country));
+  });
+
+  updateStats(countryMap,data,prevData);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   GRADIENT + ANIMATED FLOW
+   ═══════════════════════════════════════════════════════════ */
+function drawGradientFlow(from,to,color,weight,ratio,hl){
+  const midLat=(from[0]+to[0])/2,midLng=(from[1]+to[1])/2;
+  const dx=to[1]-from[1],dy=to[0]-from[0];
+  const dist=Math.sqrt(dx*dx+dy*dy);
+  const cLat=midLat+dist*0.18,cLng=midLng;
+  const N=30,pts=[];
+  for(let i=0;i<=N;i++){const t=i/N;pts.push([(1-t)*(1-t)*from[0]+2*(1-t)*t*cLat+t*t*to[0],(1-t)*(1-t)*from[1]+2*(1-t)*t*cLng+t*t*to[1]])}
+  const startC=isDark?'#444455':'#B0B8C8';
+  const segs=5,segLen=Math.floor(N/segs);
+  for(let s=0;s<segs;s++){
+    const i0=s*segLen,i1=Math.min(i0+segLen+1,pts.length);
+    const segC=lerpColor(startC,color,(s+.5)/segs);
+    flowGroup.addLayer(L.polyline(pts.slice(i0,i1),{
+      color:segC,weight,opacity:hl?0.55:(0.1+ratio*0.35),smoothFactor:1,
+      className:s===segs-1?'flow-animated':''
+    }));
+  }
+}
+
+function animateCircle(circle,targetR,targetOp){
+  const dur=500,start=performance.now();
+  (function step(now){
+    const t=Math.min((now-start)/dur,1),ease=1-Math.pow(1-t,3);
+    circle.setRadius(targetR*ease);
+    circle.setStyle({fillOpacity:targetOp*ease,opacity:.6*ease});
+    if(t<1)requestAnimationFrame(step);
+  })(performance.now());
+}
+
+/* ═══════════════════════════════════════════════════════════
+   REDESIGNED STAT CARDS
+   ═══════════════════════════════════════════════════════════ */
+function updateStats(cm,data,pd){
+  const countries=Object.keys(cm).length;
+  const totalVol=data.reduce((s,d)=>s+d.volume,0);
+  const types=[...new Set(data.map(d=>d.type))].length;
+  const sorted=Object.entries(cm).sort((a,b)=>b[1].total-a[1].total);
+  const top=sorted[0];
+
+  // Compute sparkline data for each stat across years
+  const yearTotals=YEARS.map(y=>{
+    let d2=EXPORT_DATA.filter(d=>d.year===y);
+    if(selectedType!=='all')d2=d2.filter(d=>d.type===selectedType);
+    if(searchTerm)d2=d2.filter(d=>d.country.toLowerCase().includes(searchTerm));
+    return d2.reduce((s,d)=>s+d.volume,0);
+  });
+  const yearCountries=YEARS.map(y=>{
+    let d2=EXPORT_DATA.filter(d=>d.year===y);
+    if(selectedType!=='all')d2=d2.filter(d=>d.type===selectedType);
+    if(searchTerm)d2=d2.filter(d=>d.country.toLowerCase().includes(searchTerm));
+    return new Set(d2.map(d=>d.country)).size;
+  });
+  const yearTypes=YEARS.map(y=>{
+    let d2=EXPORT_DATA.filter(d=>d.year===y);
+    if(selectedType!=='all')d2=d2.filter(d=>d.type===selectedType);
+    if(searchTerm)d2=d2.filter(d=>d.country.toLowerCase().includes(searchTerm));
+    return new Set(d2.map(d=>d.type)).size;
+  });
+
+  // YoY for total volume
+  let volYoY='';
+  if(selectedYear>YEARS[0]){
+    const prevIdx=YEARS.indexOf(selectedYear)-1;
+    if(prevIdx>=0&&yearTotals[prevIdx]>0){
+      const chg=((totalVol-yearTotals[prevIdx])/yearTotals[prevIdx]*100).toFixed(1);
+      volYoY=`<span class="sc-yoy ${+chg>=0?'up':'down'}">${+chg>=0?'▲':'▼'} ${Math.abs(+chg)}%</span>`;
+    }
+  }
+
+  const accentBlue='#1A6FD4',accentTeal='#0D836E',accentGold='#C28B1E',accentSlate='#6366F1';
+
+  document.getElementById('statsBar').innerHTML=`
+    <div class="stat-card">
+      <div class="sc-top">
+        <div class="sc-icon" style="background:rgba(26,111,212,.1)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="${accentBlue}" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10A15.3 15.3 0 0 1 12 2z"/></svg>
+        </div>
+        <span class="sc-label">Destinations</span>
+      </div>
+      <div class="sc-value">${countries} <span style="font-size:11px;color:var(--text-muted);font-weight:400">countries</span></div>
+      <div class="sc-desc">Receiving Australian exports in ${selectedYear}</div>
+      <div class="sc-spark">${makeSpark(yearCountries,120,22,accentBlue)}</div>
+    </div>
+    <div class="stat-card">
+      <div class="sc-top">
+        <div class="sc-icon" style="background:rgba(13,131,110,.1)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="${accentTeal}" stroke-width="2"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>
+        </div>
+        <span class="sc-label">Total Volume</span>
+      </div>
+      <div class="sc-value">${fmt(totalVol)} ${volYoY}</div>
+      <div class="sc-desc">${selectedType==='all'?'All commodities combined':COMMODITIES[selectedType].label+' ('+COMMODITIES[selectedType].unit+')'}</div>
+      <div class="sc-spark">${makeSpark(yearTotals,120,22,accentTeal)}</div>
+    </div>
+    <div class="stat-card">
+      <div class="sc-top">
+        <div class="sc-icon" style="background:rgba(194,139,30,.1)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="${accentGold}" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        </div>
+        <span class="sc-label">Commodities</span>
+      </div>
+      <div class="sc-value">${types} <span style="font-size:11px;color:var(--text-muted);font-weight:400">types</span></div>
+      <div class="sc-desc">${selectedType==='all'?'LNG, Oil, Coal, Iron Ore, Lithium, Gold':COMMODITIES[selectedType].label}</div>
+      <div class="sc-spark">${makeSpark(yearTypes,120,22,accentGold)}</div>
+    </div>
+    <div class="stat-card">
+      <div class="sc-top">
+        <div class="sc-icon" style="background:rgba(99,102,241,.1)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="${accentSlate}" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+        </div>
+        <span class="sc-label">Top Destination</span>
+      </div>
+      <div class="sc-value">${top?flag(top[0])+' '+top[0]:'—'}</div>
+      <div class="sc-desc">${top?fmt(top[1].total)+' total volume — largest single market':'No data'}</div>
+      ${top?`<div class="sc-spark">${makeSpark(YEARS.map(y=>{let v=0;EXPORT_DATA.forEach(d=>{if(d.country===top[0]&&d.year===y&&(selectedType==='all'||d.type===selectedType))v+=d.volume});return v}),120,22,accentSlate)}</div>`:''}
+    </div>`;
+}
+
+
+
+/* ═══════════════════════════════════════════════════════════
+   DETAIL PANEL
+   ═══════════════════════════════════════════════════════════ */
+function openDetail(country){
+  highlightCountry=country;
+  render();
+  document.getElementById('detailPanel').classList.add('open');
+  const dest=DEST[country];
+  if(dest)map.flyTo([(AUSTRALIA[0]+dest[0])/2,(AUSTRALIA[1]+dest[1])/2],4,{duration:0.8});
+
+  const allYears={};
+  YEARS.forEach(y=>{
+    allYears[y]={};
+    EXPORT_DATA.filter(d=>d.country===country&&d.year===y&&(selectedType==='all'||d.type===selectedType))
+      .forEach(d=>{allYears[y][d.type]=(allYears[y][d.type]||0)+d.volume});
+  });
+  const curTotal=Object.values(allYears[selectedYear]||{}).reduce((s,v)=>s+v,0);
+  document.getElementById('detailHead').innerHTML=`<h2><span class="detail-flag">${flag(country)}</span>${country}</h2><div class="detail-sub">${selectedYear} &middot; Total: ${fmt(curTotal)}</div>`;
+
+  const cur=allYears[selectedYear]||{};
+  const maxV=Math.max(...Object.values(cur),1);
+  let bH='<h4>Commodity Breakdown</h4>';
+  Object.entries(cur).sort((a,b)=>b[1]-a[1]).forEach(([type,vol])=>{
+    const c=COMMODITIES[type];
+    bH+=`<div class="detail-bar-row"><span class="detail-bar-label">${c.label}</span><span class="detail-bar-track"><span class="detail-bar-fill" style="width:${(vol/maxV*100).toFixed(0)}%;background:${c.color}"></span></span><span class="detail-bar-val">${fmt(vol)} ${c.unit}</span></div>`;
+  });
+  document.getElementById('detailBars').innerHTML=bH;
+
+  const totals=YEARS.map(y=>Object.values(allYears[y]||{}).reduce((s,v)=>s+v,0));
+  const tMax=Math.max(...totals,1);
+  const w=280,h=100,px=35,py=12,cw=w-px*2,ch=h-py*2;
+  let svg=`<h4>Year-over-Year Trend</h4><svg viewBox="0 0 ${w} ${h}">`;
+  for(let i=0;i<3;i++)svg+=`<line x1="${px}" y1="${py+ch*i/2}" x2="${w-px}" y2="${py+ch*i/2}" stroke="var(--border-light)" stroke-width=".5"/>`;
+  const pts=YEARS.map((y,i)=>[px+i/(YEARS.length-1)*cw,py+ch-(totals[i]/tMax)*ch]);
+  svg+=`<path d="M${pts[0][0]},${py+ch} ${pts.map(p=>'L'+p[0]+','+p[1]).join(' ')} L${pts[pts.length-1][0]},${py+ch} Z" fill="var(--accent-blue)" class="detail-trend-area"/>`;
+  svg+=`<path d="${pts.map((p,i)=>(i?'L':'M')+p[0]+','+p[1]).join(' ')}" stroke="var(--accent-blue)" class="detail-trend-line"/>`;
+  pts.forEach((p,i)=>{
+    svg+=`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="var(--accent-blue)" class="detail-trend-dot"/>`;
+    svg+=`<text x="${p[0]}" y="${py+ch+13}" text-anchor="middle" font-size="9" fill="var(--text-muted)" font-family="Inter">${YEARS[i]}</text>`;
+    svg+=`<text x="${p[0]}" y="${p[1]-7}" text-anchor="middle" font-size="9" font-weight="600" fill="var(--text-primary)" font-family="Inter">${fmt(totals[i])}</text>`;
+  });
+  svg+='</svg>';
+  document.getElementById('detailTrend').innerHTML=svg;
+}
+
+function closeDetail(){
+  document.getElementById('detailPanel').classList.remove('open');
+  highlightCountry=null;render();
+  map.flyTo([10,100],3,{duration:.6});
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DARK MODE
+   ═══════════════════════════════════════════════════════════ */
+function toggleDark(){
+  isDark=!isDark;
+  document.documentElement.classList.toggle('dark',isDark);
+  document.getElementById('sunIcon').style.display=isDark?'none':'';
+  document.getElementById('moonIcon').style.display=isDark?'':'none';
+  map.removeLayer(tileLayer);
+  tileLayer=L.tileLayer(isDark?'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png':'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19}).addTo(map);
+  render();
+}
+
+/* ═══════════════════════════════════════════════════════════
+   EXPORT PNG
+   ═══════════════════════════════════════════════════════════ */
+function exportPNG(){
+  const btn=document.getElementById('downloadBtn');
+  btn.style.opacity='.5';btn.style.pointerEvents='none';
+  html2canvas(document.querySelector('.main-content'),{useCORS:true,allowTaint:false,scale:2,backgroundColor:isDark?'#0F1117':'#FAFBFC'}).then(canvas=>{
+    const link=document.createElement('a');link.download=`australia-exports-${selectedYear}.png`;link.href=canvas.toDataURL('image/png');link.click();
+  }).finally(()=>{btn.style.opacity='';btn.style.pointerEvents=''});
+}
+
+/* ═══════════════════════════════════════════════════════════
+   MISC
+   ═══════════════════════════════════════════════════════════ */
+function openDrawer(){document.getElementById('mobileDrawer').classList.add('open');document.getElementById('drawerOverlay').classList.add('show')}
+function closeDrawer(){document.getElementById('mobileDrawer').classList.remove('open');document.getElementById('drawerOverlay').classList.remove('show')}
+
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+    e.preventDefault();const idx=YEARS.indexOf(selectedYear);
+    selectedYear=YEARS[e.key==='ArrowRight'?Math.min(idx+1,YEARS.length-1):Math.max(idx-1,0)];
+    document.querySelectorAll('#yearGroup button,#yearGroupM button').forEach(b=>b.classList.toggle('active',+b.dataset.year===selectedYear));
+    render();
+  }
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+    e.preventDefault();const types=['all',...Object.keys(COMMODITIES)];
+    const idx=types.indexOf(selectedType);
+    selectedType=types[e.key==='ArrowDown'?Math.min(idx+1,types.length-1):Math.max(idx-1,0)];
+    // Update chips
+    document.querySelectorAll('.chip').forEach(c=>{
+      const isActive=c.dataset.type===selectedType;
+      c.classList.toggle('active',isActive);
+      if(isActive&&c.dataset.type!=='all'){const col=COMMODITIES[c.dataset.type].color;c.style.background=col;c.style.borderColor=col;c.style.color='#fff'}
+      else if(isActive&&c.dataset.type==='all'){c.style.background=ALL_COLOR;c.style.borderColor=ALL_COLOR;c.style.color='#fff'}
+      else{c.style.background='';c.style.borderColor='';c.style.color=''}
+    });
+    render();
+  }
+  if(e.key==='Escape'){
+    if(document.getElementById('detailPanel').classList.contains('open'))closeDetail();
+    else{searchTerm='';document.querySelectorAll('#searchInput,#searchInputM').forEach(inp=>inp.value='');selectedType='all';
+      document.querySelectorAll('.chip').forEach(c=>{const a=c.dataset.type==='all';c.classList.toggle('active',a);if(a){c.style.background=ALL_COLOR;c.style.borderColor=ALL_COLOR;c.style.color='#fff'}else{c.style.background='';c.style.borderColor='';c.style.color=''}});
+      highlightCountry=null;render();map.flyTo([10,100],3,{duration:.5})}
+    closeDrawer();
+  }
+  if(e.key==='d'&&!e.ctrlKey&&!e.metaKey)toggleDark();
+  if(e.key==='c'&&!e.ctrlKey&&!e.metaKey){
+    showYoY=!showYoY;
+    document.querySelectorAll('#yoyGroup button,#yoyGroupM button').forEach(b=>b.classList.toggle('active',b.dataset.v===(showYoY?'on':'off')));
+    render();
+  }
+});
+
+/* ═══════════════════════════════════════════════════════════
+   EVENT BINDINGS
+   ═══════════════════════════════════════════════════════════ */
+document.getElementById('detailClose').addEventListener('click',closeDetail);
+document.getElementById('darkToggle').addEventListener('click',toggleDark);
+document.getElementById('downloadBtn').addEventListener('click',exportPNG);
+document.getElementById('hamburgerBtn').addEventListener('click',openDrawer);
+document.getElementById('drawerClose').addEventListener('click',closeDrawer);
+document.getElementById('drawerOverlay').addEventListener('click',closeDrawer);
+
+
+/* ═══════════════════════════════════════════════════════════
+   INIT
+   ═══════════════════════════════════════════════════════════ */
+buildControls();
+buildChips();
+render();
+
+// Dismiss loading overlay once tiles likely loaded
+setTimeout(()=>{
+  const overlay=document.getElementById('loadingOverlay');
+  overlay.classList.add('fade-out');
+  setTimeout(()=>overlay.remove(),500);
+},1200);
+</script>
+</body>
+</html>
